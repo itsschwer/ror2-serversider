@@ -29,10 +29,18 @@ namespace ServerSider
             }
         }
 
+
+        private System.Reflection.MethodBase Harmony_MapZone_TryZoneStart;
+        private HarmonyLib.HarmonyMethod Harmony_MapZone_TryZoneStart_Postfix;
+
+
         internal TeleportOutOfBoundsPickups(ConfigFile config)
         {
             teleportOutOfBoundsPickups = config.Bind<bool>("Tweaks", nameof(teleportOutOfBoundsPickups), true,
                 "Teleport items that fall off the map to the nearest valid ground node.");
+
+            Harmony_MapZone_TryZoneStart = typeof(MapZone).GetMethod(nameof(MapZone.TryZoneStart), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Harmony_MapZone_TryZoneStart_Postfix = new HarmonyLib.HarmonyMethod(typeof(TeleportOutOfBoundsPickups).GetMethod(nameof(MapZone_TryZoneStart_Postfix), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic));
         }
 
         protected override void Hook()
@@ -44,7 +52,11 @@ namespace ServerSider
             Physics.IgnoreLayerCollision(mapZoneLayer, dropletLayer, false);
             sb.Append($"\n\tChanged ignore layer collision rule between layers {mapZoneLayer} and {dropletLayer} from {vanillaIgnoreLayerCollision} to {false}");
 
+#if HALLOWED_CONCEPTS
+            Plugin.Harmony.Patch(Harmony_MapZone_TryZoneStart, postfix: Harmony_MapZone_TryZoneStart_Postfix);
+#else
             On.RoR2.MapZone.TryZoneStart += MapZone_TryZoneStart;
+#endif
             On.RoR2.PickupDropletController.Start += PickupDropletController_Start;
             On.RoR2.GenericPickupController.Start += GenericPickupController_Start;
 
@@ -55,7 +67,11 @@ namespace ServerSider
         {
             Physics.IgnoreLayerCollision(LayerMask.NameToLayer(mapZoneLayerName), dropletLayer, vanillaIgnoreLayerCollision);
 
+#if HALLOWED_CONCEPTS
+            Plugin.Harmony.Unpatch(Harmony_MapZone_TryZoneStart, Harmony_MapZone_TryZoneStart_Postfix.method);
+#else
             On.RoR2.MapZone.TryZoneStart -= MapZone_TryZoneStart;
+#endif
             On.RoR2.PickupDropletController.Start -= PickupDropletController_Start;
             On.RoR2.GenericPickupController.Start -= GenericPickupController_Start;
 
@@ -79,8 +95,11 @@ namespace ServerSider
         private static void MapZone_TryZoneStart(On.RoR2.MapZone.orig_TryZoneStart orig, MapZone self, Collider other)
         {
             orig(self, other);
+            MapZone_TryZoneStart_Postfix(self, other);
+        }
 
-            if (self.zoneType == MapZone.ZoneType.OutOfBounds) {
+        private static void MapZone_TryZoneStart_Postfix(MapZone __instance, Collider other) {
+            if (__instance.zoneType == MapZone.ZoneType.OutOfBounds) {
                 StringBuilder sb = new($"{nameof(TeleportOutOfBoundsPickups)}> ");
                 // Try teleport to spawn location
                 if (other.TryGetComponent<OutOfBoundsPickupHelper>(out var helper)) {
@@ -91,16 +110,16 @@ namespace ServerSider
                             other.attachedRigidbody.velocity = Vector3.zero;
                         }
                         helper.attempted = true;
-                        sb.AppendLine($"Teleported pickup to {position}");
-                        sb.AppendLine($"\tentered {self.gameObject.name}");
+                        sb.AppendLine($"Teleported pickup to spawn location {position}");
+                        sb.AppendLine($"\tentered {__instance.gameObject.name}");
                         Plugin.Logger.LogDebug(sb.ToString());
                     }
                     // Or nearest node to spawn location
                     else {
                         Vector3? position = TeleportToNearestNode(other);
                         if (position.HasValue) {
-                            sb.AppendLine($"Teleported pickup to {position.Value}");
-                            sb.AppendLine($"\tentered {self.gameObject.name}");
+                            sb.AppendLine($"Teleported pickup to node nearest spawn location {position.Value}");
+                            sb.AppendLine($"\tentered {__instance.gameObject.name}");
                             Plugin.Logger.LogDebug(sb.ToString());
                         }
                     }
@@ -114,14 +133,14 @@ namespace ServerSider
                     if (hasPickupDropletController || hasGenericPickupController || hasPickupPickerController) {
                         Vector3? position = TeleportToNearestNode(other);
                         if (position.HasValue) {
-                            sb.AppendLine($"Teleported pickup to {position.Value}");
-                            sb.AppendLine($"\tentered {self.gameObject.name}");
+                            sb.AppendLine($"Teleported pickup to nearest node {position.Value}");
+                            sb.AppendLine($"\tentered {__instance.gameObject.name}");
                             sb.AppendLine($"\t{debugComponent}");
                             Plugin.Logger.LogDebug(sb.ToString());
                         }
                         else {
                             sb.AppendLine($"Failed to find a node to teleport to (from {other.transform.position})");
-                            sb.AppendLine($"\tentered {self.gameObject.name}");
+                            sb.AppendLine($"\tentered {__instance.gameObject.name}");
                             Plugin.Logger.LogDebug(sb.ToString());
                         }
                     }

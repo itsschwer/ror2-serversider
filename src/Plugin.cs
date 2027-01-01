@@ -1,4 +1,5 @@
 ﻿using BepInEx;
+using HarmonyLib;
 using RoR2;
 
 namespace ServerSider
@@ -20,6 +21,7 @@ namespace ServerSider
 
         private static Plugin Instance;
         internal static bool Enabled => Instance && Instance.enabled;
+        internal static Harmony Harmony;
 
 
         private void Awake()
@@ -35,6 +37,8 @@ namespace ServerSider
             Run.onRunStartGlobal += SetPluginActiveState;
             Run.onRunDestroyGlobal += Disable;
             SetPluginActiveState();
+
+            Harmony = new Harmony(Info.Metadata.GUID);
 
             Logger.LogMessage("~awake.");
         }
