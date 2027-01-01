@@ -1,3 +1,7 @@
+### 1.8.2
+- Fix `teleportOutOfBoundsPickups` for Hallowed Concepts patch 1.5.1
+    - *Uses Harmony instead of MMHOOK since the NuGet package has (still) not been updated*
+
 ### 1.8.1
 - Fix `sendItemCostInChat` for the Hallowed Concepts patch *(preliminary?)*
 
